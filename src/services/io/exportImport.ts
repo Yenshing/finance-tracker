@@ -109,10 +109,11 @@ export async function replaceAll(file: ExportFile): Promise<ImportSummary> {
     'rw',
     [db.assets, db.snapshots, db.settings, db.priceCache, db.fxCache],
     async () => {
-      // Preserve the local machine's linked-file metadata across import — it
+      // Preserve the local machine's linked-file handles across import — it
       // is intentionally not part of the portable export.
       const existing = await db.settings.get('app');
       const linkedFile = existing?.linkedFile;
+      const publicStatusFile = existing?.publicStatusFile;
 
       await db.assets.clear();
       await db.snapshots.clear();
@@ -122,12 +123,13 @@ export async function replaceAll(file: ExportFile): Promise<ImportSummary> {
       await db.fxCache.clear();
 
       if (file.settings) {
-        await db.settings.put({ ...file.settings, linkedFile });
-      } else if (linkedFile) {
+        await db.settings.put({ ...file.settings, linkedFile, publicStatusFile });
+      } else if (linkedFile || publicStatusFile) {
         await db.settings.put({
           key: 'app',
           baseCurrency: 'TWD',
           linkedFile,
+          publicStatusFile,
         });
       }
       if (file.assets.length) await db.assets.bulkAdd(file.assets);

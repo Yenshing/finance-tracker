@@ -1,5 +1,5 @@
 import { db } from '../database';
-import type { LinkedFileMeta, SettingsRow } from '../types';
+import type { LinkedFileMeta, PublicStatusFileMeta, SettingsRow } from '../types';
 
 const DEFAULT: SettingsRow = { key: 'app', baseCurrency: 'TWD' };
 
@@ -35,6 +35,27 @@ export const settingsRepo = {
     await db.settings.put({
       ...current,
       linkedFile: { ...current.linkedFile, ...patch },
+    });
+  },
+
+  async setPublicStatusFile(meta: PublicStatusFileMeta): Promise<void> {
+    const current = (await db.settings.get('app')) ?? DEFAULT;
+    await db.settings.put({ ...current, publicStatusFile: meta });
+  },
+
+  async clearPublicStatusFile(): Promise<void> {
+    const current = (await db.settings.get('app')) ?? DEFAULT;
+    const { publicStatusFile: _drop, ...rest } = current;
+    void _drop;
+    await db.settings.put(rest as SettingsRow);
+  },
+
+  async updatePublicStatusWriteAt(lastWriteAt: number): Promise<void> {
+    const current = (await db.settings.get('app')) ?? DEFAULT;
+    if (!current.publicStatusFile) return;
+    await db.settings.put({
+      ...current,
+      publicStatusFile: { ...current.publicStatusFile, lastWriteAt },
     });
   },
 };

@@ -52,6 +52,7 @@ npm run dev
 | `npm run preview` | 預覽正式環境 build                                                   |
 | `npm test`        | 跑 Vitest 測試                                                       |
 | `npm run lint`    | ESLint                                                               |
+| `npm run public-status -- <print\|check\|serve> [file]` | 讀取 / 驗證 / 以 HTTP 提供公開投資狀態檔（見下方）     |
 
 ## 技術棧
 
@@ -135,3 +136,28 @@ tests/                # Vitest
 ## License
 
 未指定。預設保留所有權利。
+
+## 公開投資狀態檔（去除金額）
+
+給外部系統（例如 invest-team）用的投資狀態 .json，內容跟備份檔類似，但**沒有任何金額**：
+
+- 有：各類別 / 各投資分組佔淨資產 %、每筆資產的佔比（淨資產 / 類別內 / 分組內 %）、未實現損益 %、公開報價與報價時間、代號、名稱、歷史快照的組成 %
+- 沒有：金額、股數、成本價、淨資產、`notes`
+- 寫出前會跑隱私檢查（`src/domain/publicStatusGuard.ts`，規則與 invest-team `tools/invest_ratio.py` 的 `validate()` 相同）；檢查不過就不寫
+
+設定方式：設定頁 →「公開投資狀態檔」→「建立公開狀態檔」選一個位置（Chromium）。之後每次在總覽按「更新報價」，抓完報價、拍完快照就會覆寫這個檔。不支援 FSA 的瀏覽器可用「下載一次」。
+
+外部取得最新內容（Node 22.18+，無相依套件；每次讀取都重新做隱私檢查）：
+
+```bash
+export FT_PUBLIC_STATUS_JSON=~/path/to/finance-tracker-public.json   # 或把路徑當參數
+npm run -s public-status -- print            # 驗證後印出 JSON（可接 jq）
+npm run -s public-status -- check            # 驗證 + 一行摘要（generated_at、距今幾分鐘）
+npm run -s public-status -- serve --port 8787   # HTTP API
+curl http://127.0.0.1:8787/public-status.json
+curl http://127.0.0.1:8787/health            # { ok, generated_at, age_minutes }
+```
+
+`serve` 預設只聽 127.0.0.1；設定 `PUBLIC_STATUS_TOKEN` 後要帶 `Authorization: Bearer <token>`。
+
+注意：檔案只在瀏覽器裡按「更新報價」時才會更新（報價與匯率快取只存在瀏覽器），所以外部系統請看 `generated_at` / `prices_as_of` 判斷新舊。
