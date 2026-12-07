@@ -8,7 +8,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import type { ReactNode } from 'react';
 import clsx from 'clsx';
+import { seriesChange } from '../lib/seriesChange';
 import { HIDDEN, useAmountsHidden, useFormatMoney } from '../state/useAmountFormat';
 import { DAYS_BY_RANGE, RANGE_LABEL, type RangeKey } from './trendRange';
 
@@ -44,6 +46,8 @@ interface Props {
    * would otherwise be flattened by a wide 0-based range.
    */
   yAxisFit?: 'zero' | 'data';
+  /** Extra controls rendered under the header (e.g. a series picker). */
+  controls?: ReactNode;
 }
 
 export default function TrendLineChart({
@@ -56,15 +60,32 @@ export default function TrendLineChart({
   emptyMessage,
   footnote,
   yAxisFit = 'zero',
+  controls,
 }: Props) {
   const hidden = useAmountsHidden();
   const fmt = useFormatMoney();
+  // With a single line, show how much it moved over the visible range.
+  const change = series.length === 1 ? seriesChange(data, series[0].key) : null;
 
   return (
     <section className="rounded-lg border border-gray-200 bg-white p-4">
       <header className="mb-3 flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold text-gray-700">{title}</h3>
         <span className="text-xs text-gray-400">{data.length} 個快照</span>
+        {change && (
+          <span
+            className={clsx(
+              'text-xs font-medium tabular-nums',
+              change.delta > 0 && 'text-emerald-600',
+              change.delta < 0 && 'text-red-600',
+              change.delta === 0 && 'text-gray-500',
+            )}
+            title="此區間第一個快照到最後一個快照的變化"
+          >
+            {change.pct !== null && `${change.pct >= 0 ? '+' : ''}${change.pct.toFixed(2)}%`}
+            {!hidden && `（${change.delta >= 0 ? '+' : ''}${fmt(change.delta, base)}）`}
+          </span>
+        )}
         <div className="ml-auto flex flex-wrap gap-1">
           {(Object.keys(DAYS_BY_RANGE) as RangeKey[]).map((key) => (
             <button
@@ -83,6 +104,8 @@ export default function TrendLineChart({
           ))}
         </div>
       </header>
+
+      {controls && <div className="mb-3">{controls}</div>}
 
       {data.length === 0 ? (
         <div className="flex h-56 items-center justify-center text-xs text-gray-400">

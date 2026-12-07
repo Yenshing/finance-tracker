@@ -83,9 +83,18 @@ export interface LinkedFileMeta {
   lastWriteExportedAt: number;
 }
 
+/** Second linked file that receives the privacy-stripped public status JSON. */
+export interface PublicStatusFileMeta {
+  handle: FileSystemFileHandle;
+  name: string;
+  linkedAt: number;
+  lastWriteAt?: number;
+}
+
 export interface SettingsRow {
   key: 'app';
   baseCurrency: string;
   lastAutoSnapshotDate?: string;
   linkedFile?: LinkedFileMeta;
+  publicStatusFile?: PublicStatusFileMeta;
 }
