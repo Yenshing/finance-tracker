@@ -3,18 +3,21 @@ import { settingsRepo } from '../db/repositories/settingsRepo';
 import { snapshotsRepo } from '../db/repositories/snapshotsRepo';
 import { todayLocalDate } from '../lib/timezone';
 import { VALID_CATEGORY_KEYS } from './categories';
-import { bucketInvestmentTotals } from './investmentBuckets';
 import { buildPortfolioView } from './portfolio';
+import { snapshotTotals } from './snapshotHoldings';
 
 /**
  * Compute current net-worth totals and upsert today's snapshot.
  * Idempotent: subsequent calls on the same local date overwrite the row.
+ * Assets missing a quote or FX rate carry their value forward from the most
+ * recent snapshot that has per-asset values (see snapshotHoldings.ts).
  */
 export async function takeSnapshot(source: 'auto' | 'manual'): Promise<void> {
-  const [settings, allAssets, prices] = await Promise.all([
+  const [settings, allAssets, prices, previous] = await Promise.all([
     settingsRepo.get(),
     db.assets.toArray(),
     db.priceCache.toArray(),
+    snapshotsRepo.latestWithHoldings(),
   ]);
 
   const activeAssets = allAssets.filter(
@@ -27,13 +30,20 @@ export async function takeSnapshot(source: 'auto' | 'manual'): Promise<void> {
     priceMap,
   );
 
+  // Values in another base currency can't be carried over.
+  const totals = snapshotTotals(
+    portfolio.assets,
+    previous?.baseCurrency === settings.baseCurrency ? previous : undefined,
+  );
+
   await snapshotsRepo.upsertByLocalDate({
     takenAt: Date.now(),
     localDate: todayLocalDate(),
     baseCurrency: settings.baseCurrency,
-    totalNetWorth: portfolio.netWorth,
-    byCategory: portfolio.byCategory,
-    byInvestmentBucket: bucketInvestmentTotals(portfolio.assets),
+    totalNetWorth: totals.totalNetWorth,
+    byCategory: totals.byCategory,
+    byInvestmentBucket: totals.byInvestmentBucket,
+    holdings: totals.holdings,
     source,
   });
 }

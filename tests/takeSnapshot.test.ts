@@ -75,3 +75,90 @@ describe('takeSnapshot', () => {
     expect(snap.byCategory.investment).toBe(220_000);
   });
 });
+
+describe('takeSnapshot per-asset holdings', () => {
+  async function tsmc(quantity: number) {
+    return assetsRepo.create({
+      category: 'investment',
+      type: 'stock',
+      name: 'TSMC',
+      currency: 'TWD',
+      symbol: '2330.TW',
+      quantity,
+      broker: 'tw_broker',
+    });
+  }
+
+  it('records each asset with its quantity', async () => {
+    const id = await tsmc(100);
+    await db.priceCache.put({ symbol: '2330.TW', price: 1_000, currency: 'TWD', fetchedAt: 1 });
+
+    await takeSnapshot('manual');
+
+    const [snap] = await snapshotsRepo.listAll();
+    expect(snap.holdings).toEqual([{ assetId: id, valueInBase: 100_000, quantity: 100 }]);
+  });
+
+  it('carries a missing quote forward, scaled to the current quantity', async () => {
+    const id = await tsmc(200);
+    const cash = await assetsRepo.create({
+      category: 'liquid',
+      type: 'cash',
+      name: 'Bank',
+      currency: 'TWD',
+      manualValue: 50_000,
+    });
+    // Yesterday: 100 shares worth 100,000 (unit value 1,000).
+    await db.snapshots.add({
+      takenAt: Date.now() - 86_400_000,
+      localDate: '2000-01-01',
+      baseCurrency: 'TWD',
+      totalNetWorth: 150_000,
+      byCategory: { liquid: 50_000, investment: 100_000, fixed: 0 },
+      holdings: [
+        { assetId: id, valueInBase: 100_000, quantity: 100 },
+        { assetId: cash, valueInBase: 50_000 },
+      ],
+      source: 'auto',
+    });
+
+    // No quote cached today.
+    await takeSnapshot('auto');
+
+    const today = (await snapshotsRepo.listAll()).at(-1)!;
+    expect(today.byCategory.investment).toBe(200_000);
+    expect(today.byInvestmentBucket?.tw_stock).toBe(200_000);
+    expect(today.totalNetWorth).toBe(250_000);
+    expect(today.holdings).toContainEqual({
+      assetId: id,
+      valueInBase: 200_000,
+      quantity: 200,
+      carried: true,
+    });
+  });
+
+  it('leaves an asset with no previous value at 0 and does not record it', async () => {
+    await tsmc(100);
+    await takeSnapshot('auto');
+    const [snap] = await snapshotsRepo.listAll();
+    expect(snap.byCategory.investment).toBe(0);
+    expect(snap.holdings).toEqual([]);
+  });
+
+  it('does not carry values across base currencies', async () => {
+    const id = await tsmc(100);
+    await db.snapshots.add({
+      takenAt: Date.now() - 86_400_000,
+      localDate: '2000-01-01',
+      baseCurrency: 'USD',
+      totalNetWorth: 3_000,
+      byCategory: { liquid: 0, investment: 3_000, fixed: 0 },
+      holdings: [{ assetId: id, valueInBase: 3_000, quantity: 100 }],
+      source: 'auto',
+    });
+    await takeSnapshot('auto');
+    const today = (await snapshotsRepo.listAll()).at(-1)!;
+    expect(today.baseCurrency).toBe('TWD');
+    expect(today.byCategory.investment).toBe(0);
+  });
+});
