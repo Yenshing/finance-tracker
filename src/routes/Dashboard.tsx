@@ -5,6 +5,7 @@ import { useFormatMoney } from '../state/useAmountFormat';
 import { useFxLatest, usePortfolio } from '../state/usePortfolio';
 import { useRefreshPrices } from '../state/useRefreshPrices';
 import { useSnapshots } from '../state/useSnapshots';
+import { useUiStore } from '../state/uiPreferences';
 import AllocationDonut, { type DonutSlice } from '../components/AllocationDonut';
 import CategoryCard from '../components/CategoryCard';
 import NetWorthLineChart, {
@@ -18,6 +19,8 @@ export default function Dashboard() {
   const fmt = useFormatMoney();
   const { loading, errors, refresh } = useRefreshPrices();
   const [range, setRange] = useState<RangeKey>('6M');
+  const trendFocus = useUiStore((s) => s.trendFocus);
+  const setTrendFocus = useUiStore((s) => s.setTrendFocus);
 
   if (!portfolio) {
     return <div className="text-sm text-gray-500">載入中…</div>;
@@ -136,6 +139,8 @@ export default function Dashboard() {
             base={portfolio.base}
             range={range}
             onRangeChange={setRange}
+            focus={trendFocus}
+            onFocusChange={setTrendFocus}
           />
         </>
       )}
