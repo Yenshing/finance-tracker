@@ -39,6 +39,10 @@ describe('export/import round-trip', () => {
         crypto: 50_000,
         other: 0,
       },
+      holdings: [
+        { assetId: 1, valueInBase: 350_000, quantity: 350 },
+        { assetId: 2, valueInBase: 50_000, quantity: 0.5, carried: true },
+      ],
       source: 'manual',
     });
 
@@ -60,6 +64,11 @@ describe('export/import round-trip', () => {
     // Older snapshots predate the bucket breakdown; newer ones must keep it.
     expect(restored[0].byInvestmentBucket).toBeUndefined();
     expect(restored[1].byInvestmentBucket?.tw_stock).toBe(350_000);
+    expect(restored[0].holdings).toBeUndefined();
+    expect(restored[1].holdings).toEqual([
+      { assetId: 1, valueInBase: 350_000, quantity: 350 },
+      { assetId: 2, valueInBase: 50_000, quantity: 0.5, carried: true },
+    ]);
   });
 
   it('preserves assets and settings through JSON serialization', async () => {
