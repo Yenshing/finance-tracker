@@ -15,6 +15,15 @@ export const snapshotsRepo = {
     return db.snapshots.orderBy('takenAt').toArray();
   },
 
+  /** Most recent snapshot that recorded per-asset values, if any. */
+  async latestWithHoldings(): Promise<Snapshot | undefined> {
+    return db.snapshots
+      .orderBy('takenAt')
+      .reverse()
+      .filter((s) => (s.holdings?.length ?? 0) > 0)
+      .first();
+  },
+
   async remove(id: number): Promise<void> {
     await db.snapshots.delete(id);
   },

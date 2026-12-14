@@ -18,6 +18,8 @@ import { formatCurrency } from '../lib/formatCurrency';
 import { parseAmount } from '../lib/parseAmount';
 import AmountInput from '../components/AmountInput';
 import QuantityStepper from '../components/QuantityStepper';
+import AssetHistoryPanel from '../components/AssetHistoryPanel';
+import { useSettings } from '../state/usePortfolio';
 import { normalizeSymbol, parseSymbol } from '../services/prices/symbolNormalize';
 import { fetchAndCacheQuote } from '../services/prices/proxyClient';
 import { fetchAndCacheCryptos } from '../services/prices/coingeckoClient';
@@ -86,6 +88,7 @@ export default function AssetForm() {
   const navigate = useNavigate();
   const editingId = id ? Number(id) : undefined;
   const isEdit = editingId !== undefined && !Number.isNaN(editingId);
+  const settings = useSettings();
 
   const [form, setForm] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
@@ -583,6 +586,14 @@ export default function AssetForm() {
           </button>
         </div>
       </form>
+
+      {isEdit && settings && (
+        <AssetHistoryPanel
+          assetId={editingId!}
+          base={settings.baseCurrency}
+          showQuantity={isStock || isCrypto}
+        />
+      )}
     </div>
   );
 }

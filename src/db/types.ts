@@ -67,7 +67,24 @@ export interface Snapshot {
     crypto: number;
     other: number;
   };
+  /**
+   * Per-asset values, added later than the core schema (older snapshots lack
+   * it). Lets the app chart any single holding over time.
+   */
+  holdings?: SnapshotHolding[];
   source: 'auto' | 'manual';
+}
+
+export interface SnapshotHolding {
+  assetId: number;
+  valueInBase: number;
+  /** Units held (stock / crypto only), so a carried value can follow quantity changes. */
+  quantity?: number;
+  /**
+   * The quote or FX rate was missing when the snapshot was taken, so this
+   * value was carried forward from the previous snapshot's unit value.
+   */
+  carried?: boolean;
 }
 
 export interface LinkedFileMeta {

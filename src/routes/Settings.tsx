@@ -18,6 +18,7 @@ import {
   writePublicStatusFile,
 } from '../services/io/publicStatusFile';
 import type { PublicStatusFileMeta } from '../db/types';
+import SnapshotList from '../components/SnapshotList';
 
 export default function Settings() {
   const settings = useSettings();
@@ -193,6 +194,14 @@ export default function Settings() {
           提供 HTTP API。
         </p>
         <PublicStatusPanel meta={settings.publicStatusFile} />
+      </section>
+
+      <section className="rounded-lg border border-gray-200 bg-white p-6">
+        <h2 className="mb-1 font-semibold text-gray-800">快照</h2>
+        <p className="mb-3 text-xs text-gray-500">
+          每天一筆，趨勢圖就是由這些快照畫成的。點日期看明細；看到不合理的跳動可以刪掉那一天。
+        </p>
+        <SnapshotList />
       </section>
 
       <section className="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-600">

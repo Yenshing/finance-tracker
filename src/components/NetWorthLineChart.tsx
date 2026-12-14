@@ -39,9 +39,15 @@ export default function NetWorthLineChart({
   // lines together stay anchored at 0 so their sizes compare honestly.
   const series = focus === 'all' ? SERIES : SERIES.filter((s) => s.key === focus);
 
-  const data = useMemo<TrendRow[]>(() => {
-    const matching = snapshots
-      .filter((s) => s.baseCurrency === base)
+  const { data, carriedSnapshots } = useMemo(() => {
+    const days = DAYS_BY_RANGE[range];
+    const cutoff =
+      days === null
+        ? -Infinity
+        : // eslint-disable-next-line react-hooks/purity -- cutoff is intentionally "now"
+          Date.now() - days * 86_400_000;
+    const visible = snapshots.filter((s) => s.baseCurrency === base && s.takenAt >= cutoff);
+    const rows = visible
       .map<TrendRow>((s) => ({
         takenAt: s.takenAt,
         localDate: s.localDate,
@@ -51,12 +57,10 @@ export default function NetWorthLineChart({
         netWorth: s.totalNetWorth,
       }))
       .sort((a, b) => a.takenAt - b.takenAt);
-
-    const days = DAYS_BY_RANGE[range];
-    if (days === null) return matching;
-    // eslint-disable-next-line react-hooks/purity -- cutoff is intentionally "now"
-    const cutoff = Date.now() - days * 86_400_000;
-    return matching.filter((row) => row.takenAt >= cutoff);
+    return {
+      data: rows,
+      carriedSnapshots: visible.filter((s) => s.holdings?.some((h) => h.carried)).length,
+    };
   }, [snapshots, base, range]);
 
   const filteredOutCount =
@@ -78,9 +82,13 @@ export default function NetWorthLineChart({
           : '此區間內沒有資料'
       }
       footnote={
-        filteredOutCount > 0
-          ? `有 ${filteredOutCount} 筆快照使用其他幣別未顯示。`
-          : undefined
+        [
+          filteredOutCount > 0 && `有 ${filteredOutCount} 筆快照使用其他幣別未顯示。`,
+          carriedSnapshots > 0 &&
+            `此區間有 ${carriedSnapshots} 個快照因報價或匯率缺漏，部分持股沿用前一次快照的價格。`,
+        ]
+          .filter(Boolean)
+          .join(' ') || undefined
       }
     />
   );
