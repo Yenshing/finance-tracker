@@ -12,9 +12,13 @@ interface Props {
   items: AssetView[];
   base: string;
   onClose: () => void;
+  /** Clicking a holding selects it (clicking it again clears). */
+  selectedId?: number | null;
+  onSelect?: (assetId: number) => void;
 }
 
 interface Node {
+  assetId: number;
   name: string;
   symbol: string;
   quantity: number;
@@ -26,7 +30,15 @@ interface Node {
   [key: string]: string | number;
 }
 
-export default function StockTreemap({ title, color, items, base, onClose }: Props) {
+export default function StockTreemap({
+  title,
+  color,
+  items,
+  base,
+  onClose,
+  selectedId,
+  onSelect,
+}: Props) {
   const hidden = useAmountsHidden();
   const fmt = useFormatMoney();
   const visible = items
@@ -36,6 +48,7 @@ export default function StockTreemap({ title, color, items, base, onClose }: Pro
   const total = visible.reduce((s, v) => s + (v.valueInBase ?? 0), 0);
 
   const data: Node[] = visible.map((v) => ({
+    assetId: v.asset.id ?? -1,
     name: v.asset.name,
     symbol: v.asset.symbol ?? '',
     quantity: v.asset.quantity ?? 0,
@@ -54,7 +67,9 @@ export default function StockTreemap({ title, color, items, base, onClose }: Pro
           style={{ background: color }}
         />
         <h3 className="text-sm font-semibold text-gray-700">{title}</h3>
-        <span className="text-xs text-gray-400">{visible.length} 檔</span>
+        <span className="text-xs text-gray-400">
+          {visible.length} 檔{onSelect && ' · 點一檔看它的趨勢'}
+        </span>
         <span className="ml-auto flex items-baseline gap-2">
           <span className="text-sm font-semibold tabular-nums text-gray-900">
             {fmt(total, base)}
@@ -81,7 +96,11 @@ export default function StockTreemap({ title, color, items, base, onClose }: Pro
               dataKey="size"
               stroke="#fff"
               isAnimationActive={false}
-              content={<TreemapCell />}
+              content={<TreemapCell selectedId={selectedId ?? null} clickable={!!onSelect} />}
+              onClick={(node) => {
+                const id = (node as unknown as Partial<Node>).assetId;
+                if (onSelect && typeof id === 'number' && id >= 0) onSelect(id);
+              }}
             >
               <Tooltip
                 content={({ active, payload }) => {
@@ -126,10 +145,16 @@ interface CellProps {
   name?: string;
   symbol?: string;
   pct?: number;
+  assetId?: number;
+  selectedId?: number | null;
+  clickable?: boolean;
 }
 
 function TreemapCell(props: CellProps) {
   const { x = 0, y = 0, width = 0, height = 0, fill, name, symbol, pct } = props;
+  const { assetId, selectedId, clickable } = props;
+  // With a holding selected, the others fade so the choice is visible.
+  const dimmed = selectedId != null && assetId !== selectedId;
   const pctText = pct !== undefined ? `${pct.toFixed(pct < 1 ? 1 : 0)}%` : '';
   const fitsThreeLines = width >= 110 && height >= 56;
   const fitsTwoLines = !fitsThreeLines && width >= 80 && height >= 36;
@@ -143,8 +168,10 @@ function TreemapCell(props: CellProps) {
         width={width}
         height={height}
         fill={fill}
+        fillOpacity={dimmed ? 0.4 : 1}
         stroke="#fff"
         strokeWidth={2}
+        style={clickable ? { cursor: 'pointer' } : undefined}
       />
       {fitsThreeLines && (
         <>

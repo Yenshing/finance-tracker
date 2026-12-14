@@ -48,6 +48,16 @@ const SnapshotSchema = z.object({
       other: z.number(),
     })
     .optional(),
+  holdings: z
+    .array(
+      z.object({
+        assetId: z.number(),
+        valueInBase: z.number(),
+        quantity: z.number().optional(),
+        carried: z.boolean().optional(),
+      }),
+    )
+    .optional(),
   source: z.enum(['auto', 'manual']),
 });
 

@@ -6,6 +6,7 @@ import { useSnapshots } from '../state/useSnapshots';
 import AllocationDonut, { type DonutSlice } from '../components/AllocationDonut';
 import StockTreemap from '../components/StockTreemap';
 import InvestmentTrendChart from '../components/InvestmentTrendChart';
+import AssetTrendChart from '../components/AssetTrendChart';
 import CurrencyPoolBars from '../components/CurrencyPoolBars';
 import {
   INVESTMENT_BUCKETS,
@@ -17,6 +18,7 @@ import { computeCurrencyPools } from '../domain/currencyPools';
 import { type RangeKey } from '../components/trendRange';
 
 const BUCKET_PARAM = 'bucket';
+const ASSET_PARAM = 'asset';
 
 function isBucketKey(v: string | null): v is InvestmentBucketKey {
   return v !== null && v in INVESTMENT_BUCKET_BY_KEY;
@@ -43,6 +45,9 @@ export default function Investments() {
   const selected: InvestmentBucketKey | null = isBucketKey(rawBucket)
     ? rawBucket
     : null;
+
+  const rawAsset = Number(searchParams.get(ASSET_PARAM));
+  const selectedAssetId = Number.isInteger(rawAsset) && rawAsset > 0 ? rawAsset : null;
 
   const defaultRange = useMemo<RangeKey>(() => {
     if (!snapshots || snapshots.length < 2) return 'ALL';
@@ -76,6 +81,11 @@ export default function Investments() {
     selected && selectedMeta?.hasTreemap
       ? portfolio.assets.filter((v) => selectedMeta.match(v))
       : [];
+  // Only honour ?asset= when that holding is in the selected bucket.
+  const selectedAsset =
+    selectedAssetId !== null
+      ? selectedItems.find((v) => v.asset.id === selectedAssetId) ?? null
+      : null;
 
   function handleSliceClick(key: string) {
     if (!(key in INVESTMENT_BUCKET_BY_KEY)) return;
@@ -87,6 +97,7 @@ export default function Investments() {
         } else {
           next.set(BUCKET_PARAM, key);
         }
+        next.delete(ASSET_PARAM);
         return next;
       },
       { replace: true },
@@ -98,6 +109,19 @@ export default function Investments() {
       (prev) => {
         const next = new URLSearchParams(prev);
         next.delete(BUCKET_PARAM);
+        next.delete(ASSET_PARAM);
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
+  function setSelectedAsset(id: number | null) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (id === null || next.get(ASSET_PARAM) === String(id)) next.delete(ASSET_PARAM);
+        else next.set(ASSET_PARAM, String(id));
         return next;
       },
       { replace: true },
@@ -140,15 +164,30 @@ export default function Investments() {
               items={selectedItems}
               base={portfolio.base}
               onClose={clearSelection}
+              selectedId={selectedAsset?.asset.id ?? null}
+              onSelect={setSelectedAsset}
             />
           )}
-          <InvestmentTrendChart
-            bucketKey={selectedMeta.key}
-            snapshots={snapshots ?? []}
-            base={portfolio.base}
-            range={range}
-            onRangeChange={setUserRange}
-          />
+          {selectedAsset?.asset.id !== undefined ? (
+            <AssetTrendChart
+              assetId={selectedAsset.asset.id}
+              name={selectedAsset.asset.symbol ? `${selectedAsset.asset.symbol} ${selectedAsset.asset.name}` : selectedAsset.asset.name}
+              color={selectedMeta.color}
+              snapshots={snapshots ?? []}
+              base={portfolio.base}
+              range={range}
+              onRangeChange={setUserRange}
+              onBack={() => setSelectedAsset(null)}
+            />
+          ) : (
+            <InvestmentTrendChart
+              bucketKey={selectedMeta.key}
+              snapshots={snapshots ?? []}
+              base={portfolio.base}
+              range={range}
+              onRangeChange={setUserRange}
+            />
+          )}
         </section>
       )}
     </div>
