@@ -27,7 +27,7 @@ export interface QuoteError {
 }
 
 export async function fetchQuote(symbol: string): Promise<QuoteResponse | QuoteError> {
-  if (!symbol || !/^[A-Z0-9.\-]{1,15}$/i.test(symbol)) {
+  if (!symbol || !/^[A-Z0-9.-]{1,15}$/i.test(symbol)) {
     return { error: 'invalid symbol', status: 400 };
   }
   if (symbol.toUpperCase().endsWith('.TW')) {

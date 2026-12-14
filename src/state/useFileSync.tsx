@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -51,6 +52,8 @@ export function FileSyncProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+// The hook lives beside its provider on purpose; fast refresh just reloads this file.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useFileSync(): ContextValue {
   const ctx = useContext(Ctx);
   if (!ctx)
@@ -68,8 +71,12 @@ function useFileSyncImpl(): ContextValue {
   const [status, setStatus] = useState<FileSyncStatus>(
     supported ? { kind: 'loading' } : { kind: 'disabled' },
   );
+  // Callbacks read the latest status through this ref; sync it after each
+  // commit rather than during render.
   const statusRef = useRef(status);
-  statusRef.current = status;
+  useLayoutEffect(() => {
+    statusRef.current = status;
+  }, [status]);
 
   const setLinked = useCallback((meta: LinkedFileMeta) => {
     setStatus({
