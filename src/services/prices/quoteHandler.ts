@@ -196,10 +196,52 @@ interface TwseOpenApiCache {
 }
 let twseOpenApiCache: TwseOpenApiCache | null = null;
 
+/** One source's copy of the listed (上市) daily close list. */
+export interface TwseListedList {
+  source: 'openapi' | 'site';
+  byCode: Map<string, TwseOpenApiRow>;
+  /** Trading date of the list, ROC compact ("1151214"); '' if unknown. */
+  date: string;
+}
+
+/**
+ * The listed daily close list comes from two places with the same columns:
+ * openapi.twse.com.tw (JSON) and www.twse.com.tw (CSV). The OpenAPI copy is
+ * sometimes not refreshed for a whole day after the close, so we fetch both
+ * and keep whichever has the newer trading date.
+ */
 async function getTwseOpenApiAll(): Promise<TwseOpenApiCache | { error: QuoteError }> {
   if (twseOpenApiCache && Date.now() - twseOpenApiCache.fetchedAt < TPEX_CACHE_MS) {
     return twseOpenApiCache;
   }
+  const [openapi, site] = await Promise.all([fetchListedFromOpenApi(), fetchListedFromSite()]);
+  const lists = [openapi, site].filter((l): l is TwseListedList => !('error' in l));
+  const newest = pickNewestList(lists);
+  if (!newest) {
+    const err = 'error' in openapi ? openapi.error : (site as { error: QuoteError }).error;
+    return { error: err };
+  }
+  twseOpenApiCache = { byCode: newest.byCode, fetchedAt: Date.now() };
+  return twseOpenApiCache;
+}
+
+/** Newest trading date wins; on a tie prefer the OpenAPI copy. */
+export function pickNewestList(lists: TwseListedList[]): TwseListedList | null {
+  let best: TwseListedList | null = null;
+  for (const l of lists) {
+    if (l.byCode.size === 0) continue;
+    if (!best || l.date > best.date || (l.date === best.date && l.source === 'openapi')) best = l;
+  }
+  return best;
+}
+
+function listDate(byCode: Map<string, TwseOpenApiRow>): string {
+  let max = '';
+  for (const row of byCode.values()) if (row.Date && row.Date > max) max = row.Date;
+  return max;
+}
+
+async function fetchListedFromOpenApi(): Promise<TwseListedList | { error: QuoteError }> {
   const url = 'https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL';
   let res: Response;
   try {
@@ -226,8 +268,71 @@ async function getTwseOpenApiAll(): Promise<TwseOpenApiCache | { error: QuoteErr
   for (const row of rows) {
     if (row.Code) byCode.set(row.Code, row);
   }
-  twseOpenApiCache = { byCode, fetchedAt: Date.now() };
-  return twseOpenApiCache;
+  return { source: 'openapi', byCode, date: listDate(byCode) };
+}
+
+async function fetchListedFromSite(): Promise<TwseListedList | { error: QuoteError }> {
+  // Same list as the OpenAPI, served as CSV by the main site.
+  const url = 'https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=open_data';
+  let res: Response;
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+  } catch (e) {
+    return { error: { error: `TWSE site network: ${(e as Error).message}`, status: 502 } };
+  }
+  if (!res.ok) {
+    return { error: { error: `TWSE site upstream ${res.status}`, status: 502 } };
+  }
+  const byCode = parseTwseDailyCsv(await res.text());
+  if (byCode.size === 0) {
+    return { error: { error: 'TWSE site CSV had no rows', status: 502 } };
+  }
+  return { source: 'site', byCode, date: listDate(byCode) };
+}
+
+/**
+ * Parse www.twse.com.tw STOCK_DAY_ALL CSV:
+ * 日期,證券代號,證券名稱,成交股數,成交金額,開盤價,最高價,最低價,收盤價,漲跌價差,成交筆數
+ * Columns are located by header name, so an added column does not break it.
+ */
+export function parseTwseDailyCsv(text: string): Map<string, TwseOpenApiRow> {
+  const byCode = new Map<string, TwseOpenApiRow>();
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return byCode;
+  const header = splitCsvLine(lines[0]);
+  const iDate = header.indexOf('日期');
+  const iCode = header.indexOf('證券代號');
+  const iClose = header.indexOf('收盤價');
+  if (iDate < 0 || iCode < 0 || iClose < 0) return byCode;
+  for (const line of lines.slice(1)) {
+    const cols = splitCsvLine(line);
+    const code = cols[iCode]?.trim();
+    if (!code) continue;
+    byCode.set(code, { Date: cols[iDate]?.trim(), Code: code, ClosingPrice: cols[iClose]?.trim() });
+  }
+  return byCode;
+}
+
+function splitCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cur += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') {
+      out.push(cur);
+      cur = '';
+    } else cur += ch;
+  }
+  out.push(cur);
+  return out;
 }
 
 async function fetchFromTwseOpenApi(code: string): Promise<TaiwanFetchOutcome> {
