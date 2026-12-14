@@ -5,6 +5,7 @@ import { todayLocalDate } from '../lib/timezone';
 import { VALID_CATEGORY_KEYS } from './categories';
 import { buildPortfolioView } from './portfolio';
 import { snapshotTotals } from './snapshotHoldings';
+import { quoteFreshness } from './quoteFreshness';
 
 /**
  * Compute current net-worth totals and upsert today's snapshot.
@@ -30,10 +31,14 @@ export async function takeSnapshot(source: 'auto' | 'manual'): Promise<void> {
     priceMap,
   );
 
+  const outdatedIds = new Set(
+    [...quoteFreshness(portfolio.assets).values()].filter((a) => a.outdated).map((a) => a.assetId),
+  );
   // Values in another base currency can't be carried over.
   const totals = snapshotTotals(
     portfolio.assets,
     previous?.baseCurrency === settings.baseCurrency ? previous : undefined,
+    outdatedIds,
   );
 
   await snapshotsRepo.upsertByLocalDate({

@@ -91,7 +91,7 @@ describe('takeSnapshot per-asset holdings', () => {
 
   it('records each asset with its quantity', async () => {
     const id = await tsmc(100);
-    await db.priceCache.put({ symbol: '2330.TW', price: 1_000, currency: 'TWD', fetchedAt: 1 });
+    await db.priceCache.put({ symbol: '2330.TW', price: 1_000, currency: 'TWD', fetchedAt: Date.now() });
 
     await takeSnapshot('manual');
 
@@ -160,5 +160,28 @@ describe('takeSnapshot per-asset holdings', () => {
     const today = (await snapshotsRepo.listAll()).at(-1)!;
     expect(today.baseCurrency).toBe('TWD');
     expect(today.byCategory.investment).toBe(0);
+  });
+});
+
+describe('takeSnapshot outdated quotes', () => {
+  it('flags a quote older than the rest of its market and keeps its value', async () => {
+    const listed = await assetsRepo.create({
+      category: 'investment', type: 'stock', name: 'Listed', currency: 'TWD',
+      symbol: '2330.TW', quantity: 10, broker: 'tw_broker',
+    });
+    const otc = await assetsRepo.create({
+      category: 'investment', type: 'stock', name: 'OTC', currency: 'TWD',
+      symbol: '6488.TW', quantity: 10, broker: 'tw_broker',
+    });
+    const now = Date.now();
+    await db.priceCache.put({ symbol: '2330.TW', price: 100, currency: 'TWD', fetchedAt: now - 3 * 86_400_000 });
+    await db.priceCache.put({ symbol: '6488.TW', price: 50, currency: 'TWD', fetchedAt: now });
+
+    await takeSnapshot('auto');
+
+    const [snap] = await snapshotsRepo.listAll();
+    expect(snap.byCategory.investment).toBe(1_500);
+    expect(snap.holdings).toContainEqual({ assetId: listed, valueInBase: 1_000, quantity: 10, outdated: true });
+    expect(snap.holdings).toContainEqual({ assetId: otc, valueInBase: 500, quantity: 10 });
   });
 });

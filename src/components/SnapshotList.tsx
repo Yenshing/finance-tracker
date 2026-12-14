@@ -64,6 +64,7 @@ export default function SnapshotList() {
               ? ((s.totalNetWorth - prev.totalNetWorth) / Math.abs(prev.totalNetWorth)) * 100
               : null;
             const carried = s.holdings?.filter((h) => h.carried).length ?? 0;
+            const outdated = s.holdings?.filter((h) => h.outdated).length ?? 0;
             const open = openId !== null && openId === s.id;
             return (
               <SnapshotRow
@@ -71,6 +72,7 @@ export default function SnapshotList() {
                 snapshot={s}
                 pct={pct}
                 carried={carried}
+                outdated={outdated}
                 open={open}
                 onToggle={() => setOpenId(open ? null : (s.id ?? null))}
                 onDelete={() => void remove(s)}
@@ -99,6 +101,7 @@ function SnapshotRow({
   snapshot: s,
   pct,
   carried,
+  outdated,
   open,
   onToggle,
   onDelete,
@@ -109,6 +112,7 @@ function SnapshotRow({
   snapshot: Snapshot;
   pct: number | null;
   carried: number;
+  outdated: number;
   open: boolean;
   onToggle: () => void;
   onDelete: () => void;
@@ -140,6 +144,7 @@ function SnapshotRow({
           <div className="flex flex-wrap gap-1">
             {s.source === 'manual' && <Tag>手動</Tag>}
             {carried > 0 && <Tag tone="amber">沿用前次價格 {carried} 檔</Tag>}
+            {outdated > 0 && <Tag tone="amber">報價可能過期 {outdated} 檔</Tag>}
             {s.holdings === undefined && <Tag>無逐檔資料</Tag>}
           </div>
         </td>
@@ -176,7 +181,9 @@ function SnapshotRow({
                         {h.quantity !== undefined ? fmtQty(h.quantity) : ''}
                       </td>
                       <td className="py-0.5 pr-2 text-right tabular-nums">{fmt(h.valueInBase, s.baseCurrency)}</td>
-                      <td className="py-0.5 text-amber-700">{h.carried ? '沿用' : ''}</td>
+                      <td className="py-0.5 text-amber-700">
+                        {h.carried ? '沿用' : h.outdated ? '報價可能過期' : ''}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

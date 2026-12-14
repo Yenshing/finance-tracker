@@ -39,7 +39,7 @@ export default function NetWorthLineChart({
   // lines together stay anchored at 0 so their sizes compare honestly.
   const series = focus === 'all' ? SERIES : SERIES.filter((s) => s.key === focus);
 
-  const { data, carriedSnapshots } = useMemo(() => {
+  const { data, carriedSnapshots, outdatedSnapshots } = useMemo(() => {
     const days = DAYS_BY_RANGE[range];
     const cutoff =
       days === null
@@ -60,6 +60,7 @@ export default function NetWorthLineChart({
     return {
       data: rows,
       carriedSnapshots: visible.filter((s) => s.holdings?.some((h) => h.carried)).length,
+      outdatedSnapshots: visible.filter((s) => s.holdings?.some((h) => h.outdated)).length,
     };
   }, [snapshots, base, range]);
 
@@ -86,6 +87,8 @@ export default function NetWorthLineChart({
           filteredOutCount > 0 && `有 ${filteredOutCount} 筆快照使用其他幣別未顯示。`,
           carriedSnapshots > 0 &&
             `此區間有 ${carriedSnapshots} 個快照因報價或匯率缺漏，部分持股沿用前一次快照的價格。`,
+          outdatedSnapshots > 0 &&
+            `有 ${outdatedSnapshots} 個快照含可能過期的報價（詳見設定頁的快照清單）。`,
         ]
           .filter(Boolean)
           .join(' ') || undefined

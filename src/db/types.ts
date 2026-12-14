@@ -85,6 +85,11 @@ export interface SnapshotHolding {
    * value was carried forward from the previous snapshot's unit value.
    */
   carried?: boolean;
+  /**
+   * The quote looked outdated (older than the rest of its market, or past its
+   * normal update time) when the snapshot was taken. The value is still used.
+   */
+  outdated?: boolean;
 }
 
 export interface LinkedFileMeta {
