@@ -18,7 +18,9 @@ export interface FxRefreshResult {
 export async function fetchAndCacheFx(): Promise<FxRefreshResult> {
   let res: Response;
   try {
-    res = await fetch(`https://open.er-api.com/v6/latest/${FX_BASE}`);
+    res = await fetch(`https://open.er-api.com/v6/latest/${FX_BASE}`, {
+      signal: AbortSignal.timeout(15_000),
+    });
   } catch (e) {
     return { ok: false, fetchedAt: null, error: `網路錯誤：${(e as Error).message}` };
   }

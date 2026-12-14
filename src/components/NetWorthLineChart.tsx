@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import clsx from 'clsx';
+import type { TrendFocus } from '../state/uiPreferences';
 import type { Snapshot } from '../db/types';
 import { CATEGORY_BY_KEY } from '../domain/categories';
 import TrendLineChart, {
@@ -14,6 +16,8 @@ interface Props {
   base: string;
   range: RangeKey;
   onRangeChange: (next: RangeKey) => void;
+  focus: TrendFocus;
+  onFocusChange: (next: TrendFocus) => void;
 }
 
 const SERIES: TrendSeries[] = [
@@ -28,7 +32,13 @@ export default function NetWorthLineChart({
   base,
   range,
   onRangeChange,
+  focus,
+  onFocusChange,
 }: Props) {
+  // One line alone gets a data-fitted Y axis so its slope is visible; all
+  // lines together stay anchored at 0 so their sizes compare honestly.
+  const series = focus === 'all' ? SERIES : SERIES.filter((s) => s.key === focus);
+
   const data = useMemo<TrendRow[]>(() => {
     const matching = snapshots
       .filter((s) => s.baseCurrency === base)
@@ -56,7 +66,9 @@ export default function NetWorthLineChart({
     <TrendLineChart
       title="資產趨勢"
       data={data}
-      series={SERIES}
+      series={series}
+      yAxisFit={focus === 'all' ? 'zero' : 'data'}
+      controls={<FocusPicker focus={focus} onChange={onFocusChange} />}
       base={base}
       range={range}
       onRangeChange={onRangeChange}
@@ -71,5 +83,42 @@ export default function NetWorthLineChart({
           : undefined
       }
     />
+  );
+}
+
+const FOCUS_OPTIONS: { key: TrendFocus; label: string; color?: string }[] = [
+  { key: 'all', label: '全部' },
+  ...SERIES.map((s) => ({ key: s.key as TrendFocus, label: s.label, color: s.color })),
+];
+
+function FocusPicker({
+  focus,
+  onChange,
+}: {
+  focus: TrendFocus;
+  onChange: (next: TrendFocus) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1" role="group" aria-label="顯示的線">
+      {FOCUS_OPTIONS.map((opt) => (
+        <button
+          key={opt.key}
+          type="button"
+          onClick={() => onChange(opt.key)}
+          aria-pressed={focus === opt.key}
+          className={clsx(
+            'flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors',
+            focus === opt.key
+              ? 'border-gray-900 bg-gray-900 text-white'
+              : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50',
+          )}
+        >
+          {opt.color && (
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: opt.color }} />
+          )}
+          {opt.label}
+        </button>
+      ))}
+    </div>
   );
 }

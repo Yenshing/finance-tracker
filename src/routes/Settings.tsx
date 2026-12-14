@@ -9,6 +9,15 @@ import {
   replaceAll,
   suggestedFileName,
 } from '../services/io/exportImport';
+import { isFileSyncSupported } from '../services/io/fileSync';
+import {
+  downloadPublicStatus,
+  pickPublicStatusFile,
+  preparePublicStatusFile,
+  unlinkPublicStatusFile,
+  writePublicStatusFile,
+} from '../services/io/publicStatusFile';
+import type { PublicStatusFileMeta } from '../db/types';
 
 export default function Settings() {
   const settings = useSettings();
@@ -175,6 +184,17 @@ export default function Settings() {
         </section>
       )}
 
+      <section className="rounded-lg border border-gray-200 bg-white p-6">
+        <h2 className="mb-1 font-semibold text-gray-800">公開投資狀態檔（去除金額）</h2>
+        <p className="mb-3 text-xs text-gray-500">
+          每次在總覽按「更新報價」後，自動把投資狀態寫到另一個 .json：只有比例（佔淨資產
+          %、類別內 %、未實現損益 %）、公開報價、代號與日期，不含金額、股數、成本價與淨資產。
+          外部程式可直接讀這個檔，或用 <code className="font-mono">npm run public-status -- serve</code>{' '}
+          提供 HTTP API。
+        </p>
+        <PublicStatusPanel meta={settings.publicStatusFile} />
+      </section>
+
       <section className="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-600">
         <h2 className="mb-2 font-semibold text-gray-800">關於</h2>
         <p>
@@ -266,6 +286,111 @@ function FileSyncPanel({
       >
         解除連結
       </button>
+    </div>
+  );
+}
+
+function PublicStatusPanel({ meta }: { meta?: PublicStatusFileMeta }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  async function run(action: () => Promise<string | null>) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const text = await action();
+      if (text) setMessage({ kind: 'ok', text });
+    } catch (e) {
+      const text = (e as Error).message;
+      setMessage({
+        kind: 'err',
+        text: text.includes('逾時')
+          ? `${text}。可以先「解除連結」再重新選擇檔案，會拿到新的寫入權限。`
+          : text,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const link = () =>
+    run(async () => {
+      const linked = await pickPublicStatusFile();
+      if (!linked) return null;
+      await writePublicStatusFile(linked);
+      return `已連結並寫入 ${linked.name}`;
+    });
+
+  const writeNow = () =>
+    run(async () => {
+      const prepared = await preparePublicStatusFile();
+      if (!prepared) return null;
+      if (!prepared.granted) throw new Error('沒有取得寫入權限');
+      await writePublicStatusFile(prepared.meta);
+      return '已寫入（使用目前快取的報價，不會重新抓價）';
+    });
+
+  const download = () =>
+    run(async () => {
+      await downloadPublicStatus();
+      return '已下載';
+    });
+
+  const buttonPrimary =
+    'rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50';
+  const buttonSecondary =
+    'rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50';
+
+  return (
+    <div className="space-y-3">
+      {meta && (
+        <div className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          <div className="font-semibold">
+            已連結：<code className="font-mono">{meta.name}</code>
+          </div>
+          <div className="mt-1 text-xs">
+            {meta.lastWriteAt
+              ? `上次寫入：${new Date(meta.lastWriteAt).toLocaleString('zh-TW')}`
+              : '尚未寫入'}
+          </div>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {isFileSyncSupported() &&
+          (meta ? (
+            <>
+              <button type="button" onClick={writeNow} disabled={busy} className={buttonPrimary}>
+                立即寫入
+              </button>
+              <button
+                type="button"
+                onClick={() => run(async () => (await unlinkPublicStatusFile(), '已解除連結'))}
+                disabled={busy}
+                className={buttonSecondary}
+              >
+                解除連結
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={link} disabled={busy} className={buttonPrimary}>
+              建立公開狀態檔
+            </button>
+          ))}
+        <button type="button" onClick={download} disabled={busy} className={buttonSecondary}>
+          下載一次
+        </button>
+      </div>
+      {message && (
+        <div
+          className={
+            message.kind === 'ok'
+              ? 'rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800'
+              : 'rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800'
+          }
+        >
+          {message.text}
+        </div>
+      )}
     </div>
   );
 }

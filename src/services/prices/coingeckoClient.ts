@@ -17,7 +17,7 @@ export async function fetchAndCacheCryptos(ids: string[]): Promise<FetchResult[]
 
   let res: Response;
   try {
-    res = await fetch(url);
+    res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
   } catch (e) {
     return unique.map((id) => ({
       ok: false,

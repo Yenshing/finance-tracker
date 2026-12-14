@@ -21,7 +21,10 @@ export interface FetchResult {
 export async function fetchAndCacheQuote(symbol: string): Promise<FetchResult> {
   let res: Response;
   try {
-    res = await fetch(`/api/quote?symbol=${encodeURIComponent(symbol)}`);
+    res = await fetch(`/api/quote?symbol=${encodeURIComponent(symbol)}`, {
+      // Server gives each upstream 8 s and may try up to three of them.
+      signal: AbortSignal.timeout(30_000),
+    });
   } catch (e) {
     return { ok: false, symbol, error: `網路錯誤：${(e as Error).message}` };
   }

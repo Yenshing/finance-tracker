@@ -17,6 +17,7 @@ import { SUPPORTED_CURRENCIES } from '../lib/currencies';
 import { formatCurrency } from '../lib/formatCurrency';
 import { parseAmount } from '../lib/parseAmount';
 import AmountInput from '../components/AmountInput';
+import QuantityStepper from '../components/QuantityStepper';
 import { normalizeSymbol, parseSymbol } from '../services/prices/symbolNormalize';
 import { fetchAndCacheQuote } from '../services/prices/proxyClient';
 import { fetchAndCacheCryptos } from '../services/prices/coingeckoClient';
@@ -443,9 +444,10 @@ export default function AssetForm() {
               />
             </Field>
             <Field label="股數">
-              <AmountInput
+              <QuantityStepper
                 value={form.quantity}
                 onChange={(v) => update('quantity', v)}
+                market={brokerMeta.market}
                 placeholder="0"
                 required
               />
