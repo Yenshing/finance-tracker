@@ -11,6 +11,7 @@ import FileSyncBanner from './components/FileSyncBanner';
 import UserSwitcher from './components/UserSwitcher';
 import { ensureFreshFx } from './services/fx/erApiClient';
 import { takeSnapshot } from './domain/takeSnapshot';
+import { refreshIfDue } from './state/useRefreshPrices';
 import { useUiStore } from './state/uiPreferences';
 import { FileSyncProvider } from './state/useFileSync';
 
@@ -28,6 +29,9 @@ function App() {
 
   useEffect(() => {
     (async () => {
+      // A due refresh fetches quotes and FX, takes today's snapshot and
+      // writes the public status file; errors show on the dashboard.
+      if (await refreshIfDue()) return;
       try {
         await ensureFreshFx();
       } catch {
@@ -39,6 +43,13 @@ function App() {
         /* silent */
       }
     })();
+
+    // A tab left open overnight picks up the next close when you return to it.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshIfDue();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
   return (
