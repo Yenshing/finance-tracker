@@ -20,6 +20,7 @@ import {
 } from './investmentBuckets';
 import { buildPortfolioView, type PortfolioView } from './portfolio';
 import { assertPublicSafe } from './publicStatusGuard';
+import { quoteFreshness } from './quoteFreshness';
 
 export const PUBLIC_STATUS_SCHEMA_VERSION = 1;
 export const PUBLIC_STATUS_KIND = 'finance-tracker/public-status';
@@ -38,6 +39,8 @@ export interface PublicHolding {
   price: number | null;
   price_as_of: string | null;
   price_source: 'quote' | 'manual' | 'missing' | null;
+  /** The quote looks outdated (older than its market's newest quote, or past its normal update time). */
+  price_outdated: boolean;
   weight_pct_nav: number | null;
   weight_pct_category: number | null;
   weight_pct_bucket: number | null;
@@ -45,10 +48,22 @@ export interface PublicHolding {
   unrealized_pnl_pct: number | null;
 }
 
+export interface PublicSnapshotHolding {
+  symbol: string | null;
+  name: string;
+  weight_pct_nav: number | null;
+  /** Value carried forward from the previous snapshot (quote or FX rate was missing). */
+  carried: boolean;
+  /** Quote looked outdated when the snapshot was taken. */
+  outdated: boolean;
+}
+
 export interface PublicSnapshot {
   date: string;
   category_pct_nav: PctMap<Category> | null;
   investment_bucket_pct_nav: PctMap<InvestmentBucketKey> | null;
+  /** Per-holding weights; null for snapshots taken before per-asset values were recorded. */
+  holdings: PublicSnapshotHolding[] | null;
 }
 
 export interface PublicStatus {
@@ -69,6 +84,8 @@ export interface PublicStatus {
     missing_price_symbols: string[];
     /** Holdings left out of the ratios because no FX rate was available. */
     unconvertible_holdings: string[];
+    /** Holdings whose quote looks outdated (see `price_outdated`). */
+    outdated_price_symbols: string[];
   };
 }
 
@@ -103,21 +120,44 @@ function unitPrice(asset: Asset, valueInAssetCurrency: number): number | null {
   return valueInAssetCurrency / asset.quantity;
 }
 
-function publicSnapshot(s: Snapshot): PublicSnapshot {
+type AssetLabel = Pick<Asset, 'symbol' | 'name'>;
+
+function publicSnapshot(s: Snapshot, labels: Map<number, AssetLabel>): PublicSnapshot {
   const whole = s.totalNetWorth;
   return {
     date: s.localDate,
     category_pct_nav: whole ? pctMap(CATEGORY_KEYS, s.byCategory, whole) : null,
     investment_bucket_pct_nav:
       whole && s.byInvestmentBucket ? pctMap(BUCKET_KEYS, s.byInvestmentBucket, whole) : null,
+    holdings: s.holdings
+      ? s.holdings
+          .map((h) => {
+            const label = labels.get(h.assetId);
+            return {
+              symbol: label?.symbol ?? null,
+              name: label?.name ?? `#${h.assetId}`,
+              weight_pct_nav: whole ? pct(h.valueInBase, whole) : null,
+              carried: h.carried === true,
+              outdated: h.outdated === true,
+            };
+          })
+          .sort((x, y) => (y.weight_pct_nav ?? -1) - (x.weight_pct_nav ?? -1))
+      : null,
   };
 }
 
-/** Pure part: turn an already-built portfolio view into the public document. */
+/**
+ * Pure part: turn an already-built portfolio view into the public document.
+ *
+ * `labels` names the assets in snapshot holdings, archived ones included
+ * (a sold holding still appears in older snapshots); defaults to the
+ * portfolio's own assets.
+ */
 export function toPublicStatus(
   portfolio: PortfolioView,
   snapshots: Snapshot[],
   now: number = Date.now(),
+  labels?: Map<number, AssetLabel>,
 ): { status: PublicStatus; sensitive: number[] } {
   const nav = portfolio.netWorth;
   const bucketTotals = bucketInvestmentTotals(portfolio.assets);
@@ -129,6 +169,8 @@ export function toPublicStatus(
   let latestPriceAt: number | null = null;
   const missing: string[] = [];
   const unconvertible: string[] = [];
+  const outdated: string[] = [];
+  const ages = quoteFreshness(portfolio.assets, now);
 
   const holdings = portfolio.assets.map((v): PublicHolding => {
     const a = v.asset;
@@ -143,6 +185,8 @@ export function toPublicStatus(
     const price = v.source === null ? null : unitPrice(a, v.valueInAssetCurrency);
     if (priced && v.source === null) missing.push(a.symbol ?? a.name);
     if (v.valueInBase === null) unconvertible.push(a.symbol ?? a.name);
+    const priceOutdated = a.id !== undefined && ages.get(a.id)?.outdated === true;
+    if (priceOutdated) outdated.push(a.symbol ?? a.name);
     if (v.source === 'cache' && v.pricedAt !== null) {
       latestPriceAt = Math.max(latestPriceAt ?? 0, v.pricedAt);
     }
@@ -158,6 +202,7 @@ export function toPublicStatus(
       price: price === null ? null : Math.round(price * 10000) / 10000,
       price_as_of: priced && v.pricedAt !== null && v.source !== null ? isoLocal(v.pricedAt) : null,
       price_source: !priced ? null : v.source === 'cache' ? 'quote' : v.source === 'manual' ? 'manual' : 'missing',
+      price_outdated: priceOutdated,
       weight_pct_nav: value === null ? null : pct(value, nav),
       weight_pct_category: value === null ? null : pct(value, portfolio.byCategory[a.category]),
       weight_pct_bucket: value === null || bucket === null ? null : pct(value, bucketTotals[bucket]),
@@ -171,7 +216,17 @@ export function toPublicStatus(
   for (const s of snapshots) {
     sensitive.push(s.totalNetWorth, ...Object.values(s.byCategory));
     if (s.byInvestmentBucket) sensitive.push(...Object.values(s.byInvestmentBucket));
+    for (const h of s.holdings ?? []) {
+      sensitive.push(h.valueInBase);
+      if (h.quantity !== undefined) sensitive.push(h.quantity);
+    }
   }
+
+  const names =
+    labels ??
+    new Map(
+      portfolio.assets.flatMap((v) => (v.asset.id === undefined ? [] : [[v.asset.id, v.asset] as const])),
+    );
 
   const status: PublicStatus = {
     schema_version: PUBLIC_STATUS_SCHEMA_VERSION,
@@ -186,8 +241,12 @@ export function toPublicStatus(
     holdings,
     snapshots: [...snapshots]
       .sort((x, y) => x.localDate.localeCompare(y.localDate))
-      .map(publicSnapshot),
-    data_quality: { missing_price_symbols: missing, unconvertible_holdings: unconvertible },
+      .map((s) => publicSnapshot(s, names)),
+    data_quality: {
+      missing_price_symbols: missing,
+      unconvertible_holdings: unconvertible,
+      outdated_price_symbols: outdated,
+    },
   };
 
   assertPublicSafe(status, sensitive);
@@ -205,5 +264,8 @@ export async function buildPublicStatus(now: number = Date.now()): Promise<Publi
   const active = allAssets.filter((a) => !a.archivedAt && VALID_CATEGORY_KEYS.has(a.category));
   const priceMap = new Map(prices.map((p) => [p.symbol, p]));
   const portfolio = await buildPortfolioView(active, settings.baseCurrency, priceMap);
-  return toPublicStatus(portfolio, snapshots, now).status;
+  const labels = new Map(
+    allAssets.flatMap((a) => (a.id === undefined ? [] : [[a.id, { symbol: a.symbol, name: a.name }] as const])),
+  );
+  return toPublicStatus(portfolio, snapshots, now, labels).status;
 }
