@@ -141,7 +141,7 @@ tests/                # Vitest
 
 給外部系統（例如 invest-team）用的投資狀態 .json，內容跟備份檔類似，但**沒有任何金額**：
 
-- 有：各類別 / 各投資分組佔淨資產 %、每筆資產的佔比（淨資產 / 類別內 / 分組內 %）、未實現損益 %、公開報價與報價時間、代號、名稱、歷史快照的組成 %
+- 有：各類別 / 各投資分組佔淨資產 %、每筆資產的佔比（淨資產 / 類別內 / 分組內 %）、未實現損益 %、公開報價與報價時間、代號、名稱、歷史快照的組成 %（含每檔佔淨資產 %，已賣出的也在）、報價可能過期的標記（`price_outdated`、`data_quality.outdated_price_symbols`）
 - 沒有：金額、股數、成本價、淨資產、`notes`
 - 寫出前會跑隱私檢查（`src/domain/publicStatusGuard.ts`，規則與 invest-team `tools/invest_ratio.py` 的 `validate()` 相同）；檢查不過就不寫
 

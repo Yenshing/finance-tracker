@@ -55,6 +55,7 @@ const SnapshotSchema = z.object({
         valueInBase: z.number(),
         quantity: z.number().optional(),
         carried: z.boolean().optional(),
+        outdated: z.boolean().optional(),
       }),
     )
     .optional(),

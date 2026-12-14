@@ -88,6 +88,45 @@ describe('buildPublicStatus', () => {
     }
     expect(() => assertPublicSafe(s)).not.toThrow();
   });
+
+  it('lists per-holding weights in snapshots, sold holdings included', async () => {
+    await seed();
+    // Sell Apple after the snapshot: archived, but the snapshot still names it.
+    const apple = (await db.assets.where('symbol').equals('AAPL').first())!;
+    await db.assets.update(apple.id!, { archivedAt: Date.now() });
+
+    const s = await buildPublicStatus();
+    const holdings = s.snapshots[0].holdings!;
+    expect(holdings[0]).toEqual({
+      symbol: null,
+      name: 'Bank TWD',
+      weight_pct_nav: 47.06,
+      carried: false,
+      outdated: false,
+    });
+    expect(holdings.find((h) => h.symbol === 'AAPL')).toMatchObject({ name: 'Apple', weight_pct_nav: 17.65 });
+    expect(s.holdings.some((h) => h.symbol === 'AAPL')).toBe(false);
+    expect(JSON.stringify(s)).not.toContain('valueInBase');
+  });
+
+  it('flags quotes older than the rest of their market', async () => {
+    await seed();
+    await assetsRepo.create({
+      category: 'investment',
+      type: 'stock',
+      name: 'Old',
+      currency: 'TWD',
+      symbol: '0050.TW',
+      quantity: 10,
+      broker: 'tw_broker',
+    });
+    await db.priceCache.put({ symbol: '0050.TW', price: 50, currency: 'TWD', fetchedAt: Date.now() - 3 * 86_400_000 });
+
+    const s = await buildPublicStatus();
+    expect(s.data_quality.outdated_price_symbols).toEqual(['0050.TW']);
+    expect(s.holdings.find((h) => h.symbol === '0050.TW')!.price_outdated).toBe(true);
+    expect(s.holdings.find((h) => h.symbol === '2330.TW')!.price_outdated).toBe(false);
+  });
 });
 
 describe('assertPublicSafe', () => {

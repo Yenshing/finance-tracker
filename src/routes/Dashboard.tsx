@@ -6,6 +6,8 @@ import { useFxLatest, usePortfolio } from '../state/usePortfolio';
 import { useRefreshPrices } from '../state/useRefreshPrices';
 import { useSnapshots } from '../state/useSnapshots';
 import { useUiStore } from '../state/uiPreferences';
+import { quoteFreshness } from '../domain/quoteFreshness';
+import { shortDate } from '../state/quoteAges';
 import AllocationDonut, { type DonutSlice } from '../components/AllocationDonut';
 import CategoryCard from '../components/CategoryCard';
 import NetWorthLineChart, {
@@ -27,6 +29,13 @@ export default function Dashboard() {
   }
 
   const isEmpty = portfolio.assets.length === 0;
+  const ages = quoteFreshness(portfolio.assets);
+  const outdated = portfolio.assets.flatMap((v) => {
+    const age = v.asset.id !== undefined ? ages.get(v.asset.id) : undefined;
+    return age?.outdated
+      ? [`${v.asset.symbol ?? v.asset.name}（${shortDate(age.quoteDate)}）`]
+      : [];
+  });
 
   const categorySlices: DonutSlice[] = CATEGORIES.map((meta) => ({
     key: meta.key,
@@ -76,6 +85,7 @@ export default function Dashboard() {
 
       {(portfolio.unconvertibleCount > 0 ||
         portfolio.staleCount > 0 ||
+        outdated.length > 0 ||
         errors.length > 0) && (
         <div className="flex flex-col items-start gap-1 text-xs">
           {portfolio.unconvertibleCount > 0 && (
@@ -86,6 +96,12 @@ export default function Dashboard() {
           {portfolio.staleCount > 0 && (
             <div className="rounded bg-amber-100 px-2 py-1 text-amber-800">
               有 {portfolio.staleCount} 筆股票尚未抓價，市值暫顯示為 0。
+            </div>
+          )}
+          {outdated.length > 0 && (
+            <div className="rounded bg-amber-100 px-2 py-1 text-amber-800">
+              有 {outdated.length} 檔報價可能過期：{outdated.join('、')}。
+              請稍後再按「更新報價」；快照會先沿用前一次的價格。
             </div>
           )}
           {errors.map((err) => (

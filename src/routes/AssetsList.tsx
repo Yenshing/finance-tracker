@@ -26,6 +26,8 @@ import {
 import { useUiStore, type AssetSortMode } from '../state/uiPreferences';
 import type { AssetView } from '../domain/portfolio';
 import type { Asset } from '../db/types';
+import { quoteFreshness } from '../domain/quoteFreshness';
+import { QuoteAgesContext, shortDate, useQuoteAge } from '../state/quoteAges';
 
 const COLLAPSE_STORAGE_KEY = 'finance-tracker:assets-collapsed';
 
@@ -159,8 +161,10 @@ export default function AssetsList() {
   const cryptosTotal = totalOf(cryptos);
   const othersTotal = totalOf(others);
   const fixedTotal = totalOf(fixedItems);
+  const quoteAges = quoteFreshness(portfolio.assets);
 
   return (
+    <QuoteAgesContext.Provider value={quoteAges}>
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">資產列表</h1>
@@ -404,6 +408,7 @@ export default function AssetsList() {
         />
       )}
     </div>
+    </QuoteAgesContext.Provider>
   );
 }
 
@@ -577,6 +582,16 @@ function AssetRow({
   const fmt = useFormatMoney();
   const hidden = useAmountsHidden();
   const { asset, valueInAssetCurrency, valueInBase, pricedAt, stale, source } = view;
+  const age = useQuoteAge(asset.id);
+  const quoteLine = pricedAt && (
+    <div className={age?.outdated ? 'text-amber-600' : 'text-gray-400'}>
+      報價：{new Date(pricedAt).toLocaleString('zh-TW')}
+      {age?.outdated &&
+        (age.quoteDate < age.latestDate
+          ? `（可能過期，同市場最新為 ${shortDate(age.latestDate)}）`
+          : '（可能過期，已超過正常更新時間）')}
+    </div>
+  );
   const isStock = asset.type === 'stock' && asset.symbol;
   const isCryptoRow = asset.type === 'crypto' && asset.symbol;
   const broker = asset.broker ? BROKER_BY_CODE[asset.broker] : null;
@@ -621,11 +636,7 @@ function AssetRow({
           ) : null}
         </div>
         {avgCostLine}
-        {source === 'cache' && pricedAt && (
-          <div className="text-gray-400">
-            報價：{new Date(pricedAt).toLocaleString('zh-TW')}
-          </div>
-        )}
+        {source === 'cache' && quoteLine}
         {source === 'manual' && <div className="text-gray-500">手動價</div>}
         {stale && <div className="text-amber-600">尚未抓價</div>}
       </div>
@@ -646,11 +657,7 @@ function AssetRow({
           ) : null}
         </div>
         {avgCostLine}
-        {pricedAt && (
-          <div className="text-gray-400">
-            報價：{new Date(pricedAt).toLocaleString('zh-TW')}
-          </div>
-        )}
+        {quoteLine}
         {stale && <div className="text-amber-600">尚未抓價</div>}
       </div>
     );

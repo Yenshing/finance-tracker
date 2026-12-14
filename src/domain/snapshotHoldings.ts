@@ -20,6 +20,8 @@ export interface SnapshotTotals {
   carriedCount: number;
   /** Assets with no value now and none to carry (left at 0 / out of totals). */
   missingCount: number;
+  /** Assets whose quote looked outdated (value kept, flagged). */
+  outdatedCount: number;
 }
 
 function isPriced(view: AssetView): boolean {
@@ -34,10 +36,16 @@ function carriedValue(view: AssetView, prev: SnapshotHolding): number {
   return prev.valueInBase;
 }
 
-export function snapshotTotals(views: AssetView[], previous?: Snapshot): SnapshotTotals {
+export function snapshotTotals(
+  views: AssetView[],
+  previous?: Snapshot,
+  /** Asset ids whose quote looked outdated (see quoteFreshness.ts). */
+  outdatedIds: ReadonlySet<number> = new Set(),
+): SnapshotTotals {
   const prevById = new Map((previous?.holdings ?? []).map((h) => [h.assetId, h]));
   let carriedCount = 0;
   let missingCount = 0;
+  let outdatedCount = 0;
   const holdings: SnapshotHolding[] = [];
 
   const filled = views.map((view): AssetView => {
@@ -58,12 +66,15 @@ export function snapshotTotals(views: AssetView[], previous?: Snapshot): Snapsho
     }
 
     // A missing value is not recorded: a later snapshot must not carry a 0.
+    const outdated = known && id !== undefined && outdatedIds.has(id);
+    if (outdated) outdatedCount += 1;
     if (id !== undefined && valueInBase !== null && (known || carried)) {
       holdings.push({
         assetId: id,
         valueInBase,
         ...(isPriced(view) && typeof view.asset.quantity === 'number' && { quantity: view.asset.quantity }),
         ...(carried && { carried: true }),
+        ...(outdated && { outdated: true }),
       });
     }
     return valueInBase === view.valueInBase ? view : { ...view, valueInBase };
@@ -84,5 +95,6 @@ export function snapshotTotals(views: AssetView[], previous?: Snapshot): Snapsho
     holdings,
     carriedCount,
     missingCount,
+    outdatedCount,
   };
 }
