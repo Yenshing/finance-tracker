@@ -31,7 +31,6 @@ export function parseAmount(input: string): number | null {
   if (!cleaned) return null;
 
   try {
-    // eslint-disable-next-line no-new-func
     const result = Function(`'use strict'; return (${cleaned});`)();
     return typeof result === 'number' && Number.isFinite(result) ? result : null;
   } catch {
