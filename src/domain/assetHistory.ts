@@ -5,6 +5,8 @@ export interface AssetHistoryRow {
   localDate: string;
   /** Value in base currency; undefined when this snapshot has no value for the asset. */
   value: number | undefined;
+  /** Units held then (stock / crypto); undefined for other assets or gaps. */
+  quantity: number | undefined;
   carried: boolean;
   [key: string]: number | string | boolean | undefined;
 }
@@ -27,6 +29,7 @@ export function assetHistory(
         takenAt: s.takenAt,
         localDate: s.localDate,
         value: h?.valueInBase,
+        quantity: h?.quantity,
         carried: h?.carried === true,
       };
     })
